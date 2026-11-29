@@ -455,3 +455,42 @@ export interface OperatorRegisterInput {
   badge_code?: string;
   password: string;
 }
+
+export interface FaceScanMatch {
+  frame_number: number;
+  timestamp_sec: number;
+  similarity: number;
+  confidence: number;
+  bbox: [number, number, number, number];
+  crop_url: string;
+  annotated_frame_url: string;
+}
+
+export interface FaceScanFaceSample {
+  frame_number: number;
+  timestamp_sec: number;
+  similarity: number;
+  confidence: number;
+  is_match: boolean;
+  crop_url: string;
+}
+
+export interface FaceScanResult {
+  scan_id: string;
+  status: string;
+  person_found: boolean;
+  match_count: number;
+  best_similarity: number;
+  similarity_threshold: number;
+  target_face_count_in_photo: number;
+  target_preview_url: string;
+  video_playback_url: string;
+  source_video_name: string;
+  video_duration_sec: number;
+  frames_scanned: number;
+  total_faces_detected: number;
+  processing_time_sec: number;
+  model_name: string;
+  matches: FaceScanMatch[];
+  all_scanned_faces: FaceScanFaceSample[];
+}

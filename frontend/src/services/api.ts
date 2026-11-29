@@ -5,6 +5,7 @@ export { auditLogsService } from "./auditLogsService";
 export { authService } from "./authService";
 export { camerasService } from "./camerasService";
 export { dashboardService } from "./dashboardService";
+export { faceScanService } from "./faceScanService";
 export { geospatialService } from "./geospatialService";
 export { incidentsService } from "./incidentsService";
 export { reportsService } from "./reportsService";
@@ -17,6 +18,7 @@ import { analyticsService } from "./analyticsService";
 import { auditLogsService } from "./auditLogsService";
 import { camerasService } from "./camerasService";
 import { dashboardService } from "./dashboardService";
+import { faceScanService } from "./faceScanService";
 import { geospatialService } from "./geospatialService";
 import { incidentsService } from "./incidentsService";
 import { reportsService } from "./reportsService";
@@ -53,6 +55,9 @@ export const sentinelApi = {
   getOriginalVideoUrl: videosService.getOriginalStreamUrl,
   getProcessedVideoUrl: videosService.getProcessedStreamUrl,
   deleteVideoJob: videosService.remove,
+
+  scanFacesInVideo: faceScanService.analyze,
+  resolveFaceScanAssetUrl: faceScanService.resolveAssetUrl,
 
   listIncidents: incidentsService.list,
   getIncidentTimeline: incidentsService.getTimeline,

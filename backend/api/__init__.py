@@ -7,6 +7,7 @@ from api import (
     auth,
     cameras,
     dashboard,
+    face_scan,
     geospatial,
     health,
     incidents,
@@ -22,6 +23,7 @@ api_router.include_router(auth.router)
 api_router.include_router(health.router)
 api_router.include_router(dashboard.router)
 api_router.include_router(videos.router)
+api_router.include_router(face_scan.router)
 api_router.include_router(cameras.router)
 api_router.include_router(zones.router)
 api_router.include_router(alerts.router)

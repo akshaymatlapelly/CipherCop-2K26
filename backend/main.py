@@ -1,4 +1,5 @@
 import asyncio
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,8 +29,12 @@ async def lifespan(_: FastAPI):
     logger.info("Starting %s (%s) v%s", settings.app_name, settings.app_environment, settings.app_version)
     progress_manager.set_loop(asyncio.get_running_loop())
     init_db()
-    _executor.submit(_warm_yolo_weights)
+    warm_future = None
+    if not os.getenv("PYTEST_CURRENT_TEST"):
+        warm_future = _executor.submit(_warm_yolo_weights)
     yield
+    if warm_future is not None and not warm_future.done():
+        warm_future.cancel()
     logger.info("Shutting down %s", settings.app_name)
 
 

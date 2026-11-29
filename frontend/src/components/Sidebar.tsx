@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   MapPin,
   Radio,
+  ScanFace,
   Settings,
   ShieldAlert,
   Users,
@@ -27,6 +28,7 @@ export interface NavItem {
 export const SIDEBAR_NAV_ITEMS: NavItem[] = [
   { label: "Overview Dashboard", to: "/", icon: LayoutGrid },
   { label: "Video Surveillance", to: "/video-surveillance", icon: Video },
+  { label: "Facial Scanning", to: "/facial-scanning", icon: ScanFace },
   { label: "Live Monitoring", to: "/live-monitoring", icon: Radio },
   { label: "Crowd Intelligence", to: "/crowd-intelligence", icon: Users },
   { label: "Geospatial Intelligence", to: "/geospatial-intelligence", icon: MapPin },

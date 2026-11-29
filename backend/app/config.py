@@ -30,6 +30,8 @@ class Settings(BaseSettings):
     operator_api_token: str = ""
 
     yolo_model_path: str = "yolo11n.pt"
+    yunet_model_path: str = "weights/face_detection_yunet_2023mar.onnx"
+    sface_model_path: str = "weights/face_recognition_sface_2021dec.onnx"
     tracker_config: str = "bytetrack.yaml"
     default_confidence_threshold: float = 0.35
     default_frame_sample_rate: int = 2
@@ -73,6 +75,20 @@ class Settings(BaseSettings):
         candidate = Path(self.yolo_model_path)
         return candidate if candidate.is_absolute() else BACKEND_ROOT / candidate
 
+    @property
+    def resolved_yunet_path(self) -> Path:
+        candidate = Path(self.yunet_model_path)
+        return candidate if candidate.is_absolute() else BACKEND_ROOT / candidate
+
+    @property
+    def resolved_sface_path(self) -> Path:
+        candidate = Path(self.sface_model_path)
+        return candidate if candidate.is_absolute() else BACKEND_ROOT / candidate
+
+    @property
+    def face_scans_path(self) -> Path:
+        return self.evidence_path / "face_scans"
+
     def ensure_directories(self) -> None:
         """Create required runtime storage directories if missing."""
         for path in (
@@ -80,6 +96,7 @@ class Settings(BaseSettings):
             self.upload_path,
             self.processed_path,
             self.evidence_path,
+            self.face_scans_path,
             self.exports_path,
         ):
             path.mkdir(parents=True, exist_ok=True)

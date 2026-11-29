@@ -9,6 +9,7 @@ import { AuditLogsPage } from "./pages/AuditLogsPage";
 import { CamerasPage } from "./pages/CamerasPage";
 import { CrowdIntelligencePage } from "./pages/CrowdIntelligencePage";
 import { DashboardPage } from "./pages/DashboardPage";
+import { FacialScanningPage } from "./pages/FacialScanningPage";
 import { GeospatialIntelligencePage } from "./pages/GeospatialIntelligencePage";
 import { IncidentsPage } from "./pages/IncidentsPage";
 import { IncidentTimelinePage } from "./pages/IncidentTimelinePage";
@@ -27,6 +28,7 @@ export const App: React.FC = () => {
               <Route element={<PortalLayout />}>
                 <Route path="/" element={<DashboardPage />} />
                 <Route path="/video-surveillance" element={<VideoSurveillancePage />} />
+                <Route path="/facial-scanning" element={<FacialScanningPage />} />
                 <Route path="/live-monitoring" element={<LiveMonitoringPage />} />
                 <Route path="/crowd-intelligence" element={<CrowdIntelligencePage />} />
                 <Route path="/geospatial-intelligence" element={<GeospatialIntelligencePage />} />

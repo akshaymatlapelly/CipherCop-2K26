@@ -164,12 +164,14 @@ export const PortalLayout: React.FC = () => {
               <span className="font-semibold tracking-wide text-sentinel-navy">
                 CENTRIX SENTINEL — &ldquo;SEE THE SIGNAL. REVIEW THE CONTEXT. ACT WITH CONFIDENCE.&rdquo;
               </span>
-              <span className="font-mono">PROTOTYPE · NO BIOMETRIC OR FACIAL RECOGNITION</span>
+              <span className="font-mono">
+                PROTOTYPE · AUTHORIZED SURVEILLANCE &amp; FACIAL SCANNING
+              </span>
             </div>
             <p className="mt-1">
-              Responsible AI Notice: Prototype platform for authorized aerial video analysis; requires
-              independent operational validation before real-world deployment. AI identifies observable
-              conditions; human operators review evidence and make all decisions.
+              Operational Notice: Prototype platform for authorized aerial video analysis and
+              operator-supervised facial similarity verification. Human operators review matched
+              evidence and make all decisions.
             </p>
           </footer>
         </main>
