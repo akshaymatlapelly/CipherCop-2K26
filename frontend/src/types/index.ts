@@ -1,0 +1,457 @@
+export type CameraStatus = "online" | "standby" | "maintenance" | "offline";
+export type ZoneType = "restricted" | "crowd_threshold" | "corridor";
+export type PriorityLevel = "critical" | "high" | "medium" | "low" | "informational";
+export type IncidentStatus = "open" | "under_review" | "verified" | "dismissed" | "resolved";
+
+export interface Camera {
+  id: number;
+  code: string;
+  name: string;
+  sector: string;
+  latitude: number;
+  longitude: number;
+  altitude_m: number;
+  stream_type: string;
+  status: CameraStatus;
+  resolution: string;
+  fps: number;
+  is_demo_data: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CameraCreateInput {
+  code: string;
+  name: string;
+  sector: string;
+  latitude: number;
+  longitude: number;
+  altitude_m: number;
+  stream_type: string;
+  status: CameraStatus;
+  resolution: string;
+  fps: number;
+}
+
+export interface Zone {
+  id: number;
+  code: string;
+  name: string;
+  zone_type: ZoneType;
+  camera_id: number | null;
+  severity_default: "critical" | "high" | "medium" | "low";
+  crowd_threshold: number | null;
+  latitude: number;
+  longitude: number;
+  radius_m: number;
+  polygon_coordinates: string | null;
+  polygon_geojson: string | null;
+  monitored_classes: string;
+  cooldown_seconds: number;
+  description: string | null;
+  is_active: boolean;
+  is_demo_data: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ZoneCreateInput {
+  code: string;
+  name: string;
+  zone_type: ZoneType;
+  camera_id: number | null;
+  severity_default: "critical" | "high" | "medium" | "low";
+  crowd_threshold: number | null;
+  latitude: number;
+  longitude: number;
+  radius_m: number;
+  polygon_coordinates?: string | null;
+  monitored_classes?: string;
+  cooldown_seconds?: number;
+  description: string;
+  is_active: boolean;
+}
+
+export interface VideoJob {
+  id: number;
+  job_code: string;
+  title: string;
+  camera_id: number | null;
+  original_filename: string;
+  stored_filename: string;
+  file_path: string;
+  processed_path: string | null;
+  file_size_bytes: number;
+  content_type: string;
+  duration_sec: number | null;
+  fps: number | null;
+  width: number | null;
+  height: number | null;
+  frame_count: number | null;
+  status: string;
+  progress_pct: number;
+  stage_label: string;
+  confidence_threshold: number;
+  frame_sample_rate: number;
+  enable_tracking: boolean;
+  enable_crowd_density: boolean;
+  enable_zone_monitoring: boolean;
+  detections_summary: string | null;
+  heatmap_data: string | null;
+  error_message: string | null;
+  is_demo_data: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProcessingJob {
+  id: number;
+  job_code: string;
+  video_id: number;
+  status: string;
+  progress: number;
+  current_frame: number;
+  total_frames: number;
+  processed_frames: number;
+  processing_fps: number;
+  avg_frame_time_ms: number;
+  detection_count: number;
+  error_message: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface VideoStatusResponse {
+  video_id: number;
+  job_code: string;
+  video_status: string;
+  progress_pct: number;
+  stage_label: string;
+  error_message: string | null;
+  processed_path: string | null;
+  latest_processing_job: ProcessingJob | null;
+}
+
+export interface DetectionRecord {
+  id: number;
+  video_id: number;
+  job_id: number | null;
+  frame_number: number;
+  timestamp_sec: number;
+  object_class: string;
+  confidence: number;
+  tracking_id: number | null;
+  bounding_box: string;
+  center_point: string | null;
+  created_at: string;
+}
+
+export interface HeatmapData {
+  density_type: string;
+  calibration_note: string;
+  grid_rows: number;
+  grid_cols: number;
+  frames_analyzed: number;
+  peak_person_count: number;
+  density_ranges: {
+    low: [number, number];
+    medium: [number, number];
+    high: [number, number];
+  };
+  mean_occupancy_matrix: number[][];
+  normalized_heatmap_matrix: number[][];
+}
+
+export interface TrackSummary {
+  tracking_id: number;
+  object_class: string;
+  first_frame: number;
+  last_frame: number;
+  first_seen_sec: number;
+  last_seen_sec: number;
+  zones_entered: string[];
+  points: { frame: number; t: number; cx: number; cy: number }[];
+}
+
+export interface VideoTracksResponse {
+  video_id: number;
+  job_code: string;
+  status: string;
+  detections_by_class: Record<string, number>;
+  unique_tracked_objects: Record<string, number>;
+  tracks: TrackSummary[];
+  heatmap: HeatmapData | null;
+}
+
+export interface AlertRule {
+  id: number;
+  rule_code: string;
+  rule_name: string;
+  rule_type:
+    | "CROWD_THRESHOLD_EXCEEDED"
+    | "RESTRICTED_ZONE_ENTRY"
+    | "HIGH_CROWD_DENSITY"
+    | "SYSTEM_PROCESSING_ERROR";
+  threshold: number;
+  persistence_duration: number;
+  cooldown_duration: number;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFORMATIONAL";
+  enabled: boolean;
+  camera_id: number | null;
+  zone_id: number | null;
+  is_demo_data: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Incident {
+  id: number;
+  incident_code: string;
+  title: string;
+  category: string;
+  priority: PriorityLevel;
+  priority_score: number;
+  status: IncidentStatus;
+  camera_id: number | null;
+  zone_id: number | null;
+  video_job_id: number | null;
+  rule_triggered: string | null;
+  tracking_id: number | null;
+  observable_condition: string;
+  ai_summary: string;
+  confidence_score: number;
+  object_count: number;
+  latitude: number;
+  longitude: number;
+  frame_number: number | null;
+  frame_timestamp_sec: number | null;
+  evidence_path: string | null;
+  operator_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  is_demo_data: boolean;
+  detected_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface OperatorReview {
+  id: number;
+  incident_id: number;
+  review_status: string;
+  reviewer: string;
+  remarks: string | null;
+  reviewed_at: string;
+}
+
+export interface TimelineItem {
+  id: number;
+  incident_code: string;
+  title: string;
+  category: string;
+  severity: string;
+  status: string;
+  camera_id: number | null;
+  video_id: number | null;
+  video_seek_timestamp_sec: number | null;
+  frame_number: number | null;
+  evidence_path: string | null;
+  rule_triggered: string | null;
+  ai_summary: string;
+  detected_at: string;
+  is_demo_data: boolean;
+}
+
+export interface TimelineResponse {
+  page: number;
+  page_size: number;
+  total: number;
+  items: TimelineItem[];
+}
+
+export interface AuditLog {
+  id: number;
+  actor: string;
+  actor_role: string;
+  action: string;
+  resource_type: string;
+  resource_id: string | null;
+  details: string;
+  severity: "info" | "warning" | "critical";
+  is_demo_data: boolean;
+  created_at: string;
+}
+
+export interface DependencyStatus {
+  name: string;
+  available: boolean;
+  version: string | null;
+  detail: string | null;
+}
+
+export interface SystemHealth {
+  status: "healthy" | "degraded";
+  app_name: string;
+  environment: string;
+  version: string;
+  database_connected: boolean;
+  uptime_seconds: number;
+  disk_free_gb: number;
+  dependencies: DependencyStatus[];
+  timestamp: string;
+}
+
+export interface SystemMetrics {
+  model_status: {
+    model_name: string;
+    loaded: boolean;
+    load_error: string | null;
+    supported_classes: string[];
+  };
+  total_jobs: number;
+  completed_jobs: number;
+  error_count: number;
+  total_frames: number;
+  processed_frames: number;
+  total_detections: number;
+  average_processing_fps: number;
+  average_frame_time_ms: number;
+  average_job_duration_sec: number;
+  ground_truth_metrics_available: boolean;
+  evaluation_note: string;
+}
+
+export interface AnalyticsOverview {
+  total_processed_videos: number;
+  total_detections: number;
+  total_incidents: number;
+  crowd_threshold_events: number;
+  zone_entry_events: number;
+  average_processing_fps: number;
+  average_processing_time_sec: number;
+  precision_recall_note: string;
+}
+
+export interface CrowdAnalyticsResponse {
+  crowd_threshold_events: number;
+  frames_with_people: number;
+  people_per_frame: {
+    video_id: number;
+    frame_number: number;
+    timestamp_sec: number;
+    person_count: number;
+  }[];
+}
+
+export interface VehicleAnalyticsResponse {
+  total_vehicle_detections: number;
+  by_category: { category: string; count: number }[];
+}
+
+export interface IncidentAnalyticsResponse {
+  total_incidents: number;
+  by_severity: { severity: string; count: number }[];
+  by_category: { category: string; count: number }[];
+  by_status: { status: string; count: number }[];
+  by_camera: { camera_code: string; count: number }[];
+}
+
+export interface GeospatialCamerasResponse {
+  coordinate_precision_note: string;
+  count: number;
+  markers: Camera[];
+}
+
+export interface GeospatialIncidentsResponse {
+  coordinate_precision_note: string;
+  count: number;
+  markers: {
+    id: number;
+    incident_code: string;
+    title: string;
+    category: string;
+    severity: string;
+    status: string;
+    camera_id: number | null;
+    video_job_id: number | null;
+    latitude: number;
+    longitude: number;
+    frame_timestamp_sec: number | null;
+    detected_at: string;
+    is_demo_data: boolean;
+  }[];
+}
+
+export interface GeospatialZonesResponse {
+  count: number;
+  zones: Zone[];
+}
+
+export interface ChartBucket {
+  name: string;
+  key: string;
+  count: number;
+}
+
+export interface DashboardSummary {
+  total_cameras: number;
+  online_cameras: number;
+  active_zones: number;
+  total_video_jobs: number;
+  open_incidents: number;
+  critical_incidents: number;
+  verified_incidents: number;
+  total_incidents: number;
+  has_demo_data: boolean;
+  incidents_by_priority: ChartBucket[];
+  incidents_by_category: ChartBucket[];
+  incidents_by_status: ChartBucket[];
+  recent_incidents: Incident[];
+  recent_audit_logs: AuditLog[];
+}
+
+export interface DemoSummary {
+  mode: string;
+  notice: string;
+  demo_cameras: number;
+  demo_zones: number;
+  demo_video_jobs: number;
+  demo_incidents: number;
+}
+
+export interface SystemSettingsInfo {
+  app_name: string;
+  environment: string;
+  version: string;
+  yolo_model_path: string;
+  tracker_config: string;
+  default_confidence_threshold: number;
+  seed_demo_data: boolean;
+  human_in_the_loop_policy: string;
+  storage_directories: Record<string, string>;
+}
+
+export interface OperatorAccount {
+  id: number;
+  username: string;
+  full_name: string;
+  badge_code: string;
+  role: string;
+  is_active: boolean;
+  is_demo_data: boolean;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface OperatorRegisterInput {
+  username: string;
+  full_name: string;
+  role:
+    | "Command Operations Analyst"
+    | "Shift Commander"
+    | "Geospatial Intelligence Officer"
+    | "Surveillance Reviewer";
+  badge_code?: string;
+  password: string;
+}
