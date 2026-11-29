@@ -2,11 +2,9 @@ import React from "react";
 import { NavLink } from "react-router-dom";
 import {
   BarChart2,
-  Camera,
   ChevronLeft,
   ChevronRight,
   Clock,
-  FileText,
   Layers,
   LayoutGrid,
   MapPin,
@@ -35,9 +33,7 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
   { label: "Incident Management", to: "/incidents", icon: ShieldAlert },
   { label: "Incident Timeline", to: "/incident-timeline", icon: Clock },
   { label: "Analytics & Reports", to: "/analytics-reports", icon: BarChart2 },
-  { label: "Camera Management", to: "/cameras", icon: Camera },
   { label: "Zone Configuration", to: "/zones", icon: Layers },
-  { label: "Audit Logs", to: "/audit-logs", icon: FileText },
   { label: "System Settings", to: "/settings", icon: Settings },
 ];
 
@@ -48,28 +44,13 @@ interface SidebarProps {
   onCloseMobile: () => void;
 }
 
-export const CentrixShieldLogo: React.FC<{ className?: string }> = ({ className = "h-8 w-8" }) => (
-  <svg
-    viewBox="0 0 36 36"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    className={className}
-    aria-hidden="true"
-  >
-    {/* Outer glowing royal-blue shield frame */}
-    <path
-      d="M18 3L5.5 7.8V16.8C5.5 24.7 10.9 31.2 18 33.4C25.1 31.2 30.5 24.7 30.5 16.8V7.8L18 3Z"
-      fill="#0A2548"
-      stroke="#257AFD"
-      strokeWidth="2.4"
-      strokeLinejoin="round"
-    />
-    {/* Inner solid crisp white shield emblem */}
-    <path
-      d="M18 10.2L11.5 12.8V17.4C11.5 21.5 14.3 25 18 26.4C21.7 25 24.5 21.5 24.5 17.4V12.8L18 10.2Z"
-      fill="#F8FAFC"
-    />
-  </svg>
+export const CentrixShieldLogo: React.FC<{ className?: string }> = ({ className = "h-10 w-10" }) => (
+  <img
+    src="/drishti-logo.png"
+    alt="Drishti Portal Logo"
+    className={`${className} select-none object-contain`}
+    draggable={false}
+  />
 );
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -84,17 +65,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
         to="/"
         onClick={onCloseMobile}
         className="flex items-center gap-3 focus:outline-none"
-        title="Centrix Sentinel — Overview Dashboard"
+        title="Drishti Portal — Overview Dashboard"
       >
-        <div className="relative flex shrink-0 items-center justify-center drop-shadow-[0_0_10px_rgba(37,122,253,0.55)]">
-          <CentrixShieldLogo className="h-9 w-9" />
+        <div className="relative flex shrink-0 items-center justify-center drop-shadow-[0_2px_8px_rgba(245,158,11,0.35)]">
+          <CentrixShieldLogo className="h-11 w-11" />
         </div>
         <div className="min-w-0 leading-tight">
           <p className="truncate text-[14px] font-bold tracking-wider text-white">
-            CENTRIX SENTINEL
+            DRISHTI PORTAL
           </p>
           <p className="truncate text-[11px] font-medium text-slate-300/85">
-            Public Safety Operations
+            Aerial Crowd Vision
           </p>
         </div>
       </NavLink>

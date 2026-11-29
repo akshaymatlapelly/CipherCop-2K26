@@ -167,7 +167,7 @@ export const PortalLayout: React.FC = () => {
           <footer className="mt-8 border-t border-sentinel-border pt-3 text-[11px] text-sentinel-muted">
             <div className="flex flex-col justify-between gap-1 sm:flex-row sm:items-center">
               <span className="font-semibold tracking-wide text-sentinel-navy">
-                CENTRIX SENTINEL — &ldquo;SEE THE SIGNAL. REVIEW THE CONTEXT. ACT WITH CONFIDENCE.&rdquo;
+                DRISHTI PORTAL — &ldquo;SEE THE SIGNAL. REVIEW THE CONTEXT. ACT WITH CONFIDENCE.&rdquo;
               </span>
               <span className="font-mono">
                 PROTOTYPE · AUTHORIZED SURVEILLANCE &amp; FACIAL SCANNING

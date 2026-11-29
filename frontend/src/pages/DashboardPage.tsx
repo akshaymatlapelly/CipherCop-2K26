@@ -309,35 +309,6 @@ export const DashboardPage: React.FC = () => {
 
       {!loading && !error && (
         <div className="space-y-5">
-          {/* Environment Banner */}
-          <div
-            className={`flex flex-wrap items-center justify-between gap-2 rounded border px-3.5 py-2 text-xs ${
-              demoMode
-                ? "border-amber-300 bg-amber-50 text-amber-900"
-                : "border-emerald-300 bg-emerald-50 text-emerald-900"
-            }`}
-          >
-            <div className="flex items-center gap-2">
-              {demoMode ? (
-                <>
-                  <DemoDataBadge />
-                  <span>
-                    Showing seeded <strong>DEMO DATA</strong> alongside live processed records.
-                    Toggle switch in top header to isolate actual processed records only.
-                  </span>
-                </>
-              ) : (
-                <span>
-                  <strong>ACTUAL PROCESSING MODE:</strong> Showing only real operator-registered
-                  cameras, uploaded videos, and live YOLO11n + ByteTrack outputs.
-                </span>
-              )}
-            </div>
-            <span className="font-mono text-[11px] font-semibold">
-              System: {health?.status.toUpperCase() ?? "UNKNOWN"}
-            </span>
-          </div>
-
           {/* 6 Top Metric Cards */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             <MetricCard

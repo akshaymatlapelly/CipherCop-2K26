@@ -412,10 +412,10 @@ export const GeospatialOperationsMapCard: React.FC<GeospatialOperationsMapCardPr
             </p>
             <button
               type="button"
-              onClick={() => navigate("/cameras")}
+              onClick={() => navigate("/live-monitoring")}
               className="mt-3 rounded bg-sentinel-blue px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
             >
-              Manage Cameras
+              Open Live Monitoring
             </button>
           </div>
         ) : (
@@ -572,10 +572,10 @@ export const GeospatialOperationsMapCard: React.FC<GeospatialOperationsMapCardPr
                         </p>
                         <button
                           type="button"
-                          onClick={() => navigate("/cameras")}
+                          onClick={() => navigate("/live-monitoring")}
                           className="text-[11px] font-semibold text-sentinel-blue hover:underline"
                         >
-                          Inspect Camera Registry →
+                          Open Live Monitoring →
                         </button>
                       </div>
                     </Popup>

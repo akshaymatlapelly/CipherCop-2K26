@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { AlertCircle, Eye, EyeOff, KeyRound, Shield, UserPlus } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, KeyRound, UserPlus } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
 import { extractApiError } from "../services/client";
@@ -107,17 +107,19 @@ export const LoginPage: React.FC = () => {
         <div className="flex flex-col justify-between bg-sentinel-navy-secondary p-6 text-white md:col-span-5">
           <div>
             <div className="flex items-center gap-3 border-b border-white/15 pb-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded border border-white/25 bg-sentinel-navy">
-                <Shield className="h-5 w-5 text-white" />
-              </div>
+              <img
+                src="/drishti-logo.png"
+                alt="Drishti Portal Logo"
+                className="h-14 w-12 shrink-0 object-contain drop-shadow-[0_2px_10px_rgba(245,158,11,0.35)]"
+              />
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-base font-bold tracking-wider">CENTRIX SENTINEL</span>
+                  <span className="text-base font-bold tracking-wider">DRISHTI PORTAL</span>
                   <span className="rounded border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-200">
                     PROTOTYPE
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-300">Public Safety Operations Portal</p>
+                <p className="text-[11px] text-slate-300">Aerial Crowd Vision Portal</p>
               </div>
             </div>
 
@@ -273,7 +275,7 @@ export const LoginPage: React.FC = () => {
                   Register New Operator Account
                 </h2>
                 <p className="text-xs text-sentinel-muted">
-                  Create an operator account persisted in the Centrix Sentinel database.
+                  Create an operator account persisted in the Drishti Portal database.
                 </p>
               </div>
 

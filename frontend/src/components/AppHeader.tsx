@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
-  Activity,
   Bell,
   Calendar,
   ChevronDown,
@@ -11,7 +10,6 @@ import {
   Volume2,
 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
-import { useDemoMode } from "../contexts/DemoModeContext";
 import { useClock } from "../hooks/useClock";
 import type { Incident, SystemHealth } from "../types";
 import { SeverityBadge } from "./SeverityBadge";
@@ -26,7 +24,6 @@ interface AppHeaderProps {
 }
 
 export const AppHeader: React.FC<AppHeaderProps> = ({
-  health,
   openIncidents,
   alarmActive,
   onTriggerTestAlarm,
@@ -38,7 +35,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
   const profileRef = useRef<HTMLDivElement>(null);
   const now = useClock(1000);
   const { operator, signOut } = useAuth();
-  const { demoMode, toggleDemoMode } = useDemoMode();
   const navigate = useNavigate();
 
   // Close dropdowns on outside click
@@ -88,52 +84,24 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
           type="button"
           onClick={() => navigate("/")}
           className="flex items-center gap-3 text-left focus:outline-none"
-          title="Centrix Sentinel — Overview Dashboard"
+          title="Drishti Portal — Overview Dashboard"
         >
-          <div className="shrink-0 drop-shadow-[0_0_10px_rgba(37,122,253,0.55)]">
-            <CentrixShieldLogo className="h-9 w-9" />
+          <div className="shrink-0 drop-shadow-[0_2px_10px_rgba(245,158,11,0.35)]">
+            <CentrixShieldLogo className="h-12 w-11" />
           </div>
           <div className="leading-tight">
             <p className="text-[14px] font-bold tracking-wider text-white sm:text-[15px]">
-              CENTRIX SENTINEL
+              DRISHTI PORTAL
             </p>
             <p className="hidden text-[11px] font-medium text-slate-300/85 sm:block">
-              Public Safety Operations
+              Aerial Crowd Vision
             </p>
           </div>
         </button>
-
-        <span className="hidden rounded-md border border-amber-400/35 bg-[#2A2918]/90 px-2.5 py-1 text-[10.5px] font-semibold tracking-wider text-amber-300 sm:inline-flex">
-          PROTOTYPE
-        </span>
       </div>
 
-      {/* Right Operational Pills, Clock, Notifications, Operator Menu */}
+      {/* Right Operational Controls, Clock, Notifications, Operator Menu */}
       <div className="flex items-center gap-2 text-xs sm:gap-2.5">
-        {/* Demo Mode / Actual Processing Switch */}
-        <button
-          type="button"
-          onClick={toggleDemoMode}
-          title="Switch between showing seeded DEMO DATA and actual processed records only"
-          className={`inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-[11px] font-semibold tracking-wide transition-colors ${
-            demoMode
-              ? "border-amber-400/35 bg-[#2A2918]/90 text-amber-300 hover:bg-[#38361E]"
-              : "border-emerald-400/35 bg-emerald-950/70 text-emerald-300 hover:bg-emerald-900/70"
-          }`}
-        >
-          <span
-            className={`h-2.5 w-2.5 rounded-full ${
-              demoMode
-                ? "bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.6)]"
-                : "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.6)]"
-            }`}
-          />
-          <span className="hidden sm:inline">
-            {demoMode ? "DEMO DATA: ON" : "ACTUAL ONLY"}
-          </span>
-          <span className="sm:hidden">{demoMode ? "DEMO" : "LIVE"}</span>
-        </button>
-
         {/* Alarm Status & Test Trigger */}
         <button
           type="button"
@@ -147,26 +115,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         >
           <Volume2 className="h-3.5 w-3.5 text-slate-200" />
           <span>{alarmActive ? "ALARM ACTIVE" : "Test Alarm"}</span>
-        </button>
-
-        {/* System Health Indicator */}
-        <button
-          type="button"
-          onClick={() => navigate("/settings")}
-          className="hidden items-center gap-2 rounded-md border border-blue-400/20 bg-[#0D2542] px-3 py-1.5 text-[11px] text-slate-200 transition-colors hover:border-blue-400/40 hover:bg-[#14335A] md:inline-flex"
-          title="Inspect backend and AI model health"
-        >
-          <Activity
-            className={`h-3.5 w-3.5 ${
-              health?.status === "healthy" ? "text-emerald-400" : "text-amber-300"
-            }`}
-          />
-          <span>
-            System:{" "}
-            <strong className="font-semibold text-white">
-              {health ? health.status.toUpperCase() : "CONNECTING"}
-            </strong>
-          </span>
         </button>
 
         {/* Current Date & Time */}

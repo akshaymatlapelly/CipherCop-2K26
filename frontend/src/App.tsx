@@ -5,8 +5,6 @@ import { DemoModeProvider } from "./contexts/DemoModeContext";
 import { ToastProvider } from "./contexts/ToastContext";
 import { PortalLayout } from "./layouts/PortalLayout";
 import { AnalyticsReportsPage } from "./pages/AnalyticsReportsPage";
-import { AuditLogsPage } from "./pages/AuditLogsPage";
-import { CamerasPage } from "./pages/CamerasPage";
 import { CrowdIntelligencePage } from "./pages/CrowdIntelligencePage";
 import { DashboardPage } from "./pages/DashboardPage";
 import { FacialScanningPage } from "./pages/FacialScanningPage";
@@ -35,9 +33,7 @@ export const App: React.FC = () => {
                 <Route path="/incidents" element={<IncidentsPage />} />
                 <Route path="/incident-timeline" element={<IncidentTimelinePage />} />
                 <Route path="/analytics-reports" element={<AnalyticsReportsPage />} />
-                <Route path="/cameras" element={<CamerasPage />} />
                 <Route path="/zones" element={<ZonesPage />} />
-                <Route path="/audit-logs" element={<AuditLogsPage />} />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
