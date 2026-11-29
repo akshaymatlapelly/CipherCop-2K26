@@ -53,6 +53,12 @@ def generate_incident_summary(
             f"The event is awaiting operator review."
         )
 
+    if event_type == "FACE_WATCHLIST_MATCH":
+        return (
+            f"Camera {camera_code} detected a live facial watchlist match at timestamp {ts_str}. "
+            f"Operator verification is required before taking any operational action."
+        )
+
     if event_type == "SYSTEM_PROCESSING_ERROR":
         return (
             f"Camera {camera_code} encountered a video processing error"

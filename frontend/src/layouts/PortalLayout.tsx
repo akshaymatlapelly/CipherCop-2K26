@@ -45,8 +45,13 @@ export const PortalLayout: React.FC = () => {
     }
     loadHeaderStatus();
     const timer = setInterval(loadHeaderStatus, 5000);
+    const onRefresh = () => {
+      loadHeaderStatus();
+    };
+    window.addEventListener("centrix:incidents-updated", onRefresh);
     return () => {
       clearInterval(timer);
+      window.removeEventListener("centrix:incidents-updated", onRefresh);
     };
   }, [operator, loadHeaderStatus]);
 

@@ -29,7 +29,9 @@ class FaceScanService:
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
+        self._infer_lock = threading.Lock()
         self._recognizer: Optional[Any] = None
+        self._live_detector: Optional[Any] = None
         self._yunet_path: Optional[str] = None
 
     def _ensure_models(self) -> Tuple[str, Any]:
@@ -474,6 +476,162 @@ class FaceScanService:
             "matches": matches,
             "all_scanned_faces": gallery_faces,
         }
+
+    def extract_reference_face(
+        self, photo_bytes: bytes, *, filename: str = "target.jpg"
+    ) -> Tuple[np.ndarray, np.ndarray, float]:
+        """Extract 128-D SFace embedding and cropped portrait from a single watchlist photo."""
+        if not photo_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Uploaded photo '{filename}' is empty.",
+            )
+        yunet_path, recognizer = self._ensure_models()
+        arr = np.frombuffer(photo_bytes, dtype=np.uint8)
+        photo_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+        if photo_bgr is None or photo_bgr.size == 0:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unable to decode uploaded photo '{filename}'.",
+            )
+
+        photo_faces = self._detect_reference_photo_faces(yunet_path, photo_bgr)
+        if len(photo_faces) == 0:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"No detectable face found in '{filename}'. "
+                    "Upload a clearer front or three-quarter face photo."
+                ),
+            )
+
+        best_face = max(
+            photo_faces,
+            key=lambda row: float(row[2] * row[3]) * float(row[14]),
+        )
+        with self._infer_lock:
+            aligned = recognizer.alignCrop(photo_bgr, best_face)
+            feature = recognizer.feature(aligned).copy()
+
+        crop = self._crop_face(photo_bgr, best_face[:4].tolist(), pad_ratio=0.28)
+        ch, cw = crop.shape[:2]
+        if max(ch, cw) > 256:
+            scale = 256.0 / float(max(ch, cw))
+            crop = cv2.resize(
+                crop,
+                (max(32, int(round(cw * scale))), max(32, int(round(ch * scale)))),
+                interpolation=cv2.INTER_AREA,
+            )
+        return feature, crop, float(best_face[14])
+
+    def match_frame_against_watchlist(
+        self,
+        frame: np.ndarray,
+        watchlist: List[Dict[str, Any]],
+        *,
+        similarity_threshold: float = 0.50,
+        detect_unlisted: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """Detect live faces and compare 128-D SFace features against all watchlist targets."""
+        if frame is None or frame.size == 0:
+            return []
+        if not watchlist and not detect_unlisted:
+            return []
+
+        yunet_path, recognizer = self._ensure_models()
+        h, w = frame.shape[:2]
+        if w < 32 or h < 32:
+            return []
+
+        scale = 1.0
+        max_dim = max(h, w)
+        if max_dim > 960:
+            scale = 960.0 / float(max_dim)
+            nw, nh = max(64, int(round(w * scale))), max(64, int(round(h * scale)))
+            detect_img = cv2.resize(frame, (nw, nh), interpolation=cv2.INTER_AREA)
+        else:
+            nw, nh = w, h
+            detect_img = frame
+
+        results: List[Dict[str, Any]] = []
+        with self._infer_lock:
+            if self._live_detector is None:
+                self._live_detector = self._create_detector(
+                    yunet_path, nw, nh, score_threshold=0.60
+                )
+            else:
+                try:
+                    self._live_detector.setInputSize((nw, nh))
+                except Exception:
+                    self._live_detector = self._create_detector(
+                        yunet_path, nw, nh, score_threshold=0.60
+                    )
+            _, raw_faces = self._live_detector.detect(detect_img)
+            if raw_faces is None or len(raw_faces) == 0:
+                return []
+
+            mapped_faces = raw_faces.copy()
+            if abs(scale - 1.0) > 1e-3:
+                mapped_faces[:, :14] = mapped_faces[:, :14] / scale
+
+            max_l2_allowed = (2.0 * max(0.0, 1.0 - float(similarity_threshold))) ** 0.5 + 0.02
+
+            for f_row in mapped_faces:
+                bx, by, bw, bh = [float(v) for v in f_row[:4]]
+                det_conf = float(f_row[14])
+                if det_conf < 0.60 or bw < 32.0 or bh < 32.0:
+                    continue
+
+                aligned = recognizer.alignCrop(frame, f_row)
+                face_feature = recognizer.feature(aligned).copy()
+
+                best_target: Optional[Dict[str, Any]] = None
+                best_sim = -1.0
+                best_l2 = 999.0
+                for target in watchlist:
+                    sim = float(
+                        recognizer.match(
+                            target["feature"],
+                            face_feature,
+                            cv2.FaceRecognizerSF_FR_COSINE,
+                        )
+                    )
+                    l2_dist = float(
+                        recognizer.match(
+                            target["feature"],
+                            face_feature,
+                            cv2.FaceRecognizerSF_FR_NORM_L2,
+                        )
+                    )
+                    if sim > best_sim:
+                        best_sim = sim
+                        best_l2 = l2_dist
+                        best_target = target
+
+                is_match = bool(
+                    best_target is not None
+                    and best_sim >= similarity_threshold
+                    and best_l2 <= max_l2_allowed
+                )
+                results.append(
+                    {
+                        "bbox": [
+                            round(max(0.0, bx), 1),
+                            round(max(0.0, by), 1),
+                            round(min(float(w), bx + bw), 1),
+                            round(min(float(h), by + bh), 1),
+                        ],
+                        "face_confidence": round(det_conf, 3),
+                        "matched": is_match,
+                        "target_id": best_target["target_id"] if is_match and best_target else None,
+                        "target_label": best_target["label"] if is_match and best_target else None,
+                        "preview_url": best_target["preview_url"] if is_match and best_target else None,
+                        "similarity": round(max(0.0, best_sim), 4) if watchlist else 0.0,
+                    }
+                )
+
+        results.sort(key=lambda r: (1 if r["matched"] else 0, r["similarity"]), reverse=True)
+        return results
 
 
 face_scan_service = FaceScanService()

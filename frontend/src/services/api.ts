@@ -8,6 +8,7 @@ export { dashboardService } from "./dashboardService";
 export { faceScanService } from "./faceScanService";
 export { geospatialService } from "./geospatialService";
 export { incidentsService } from "./incidentsService";
+export { liveCameraService } from "./liveCameraService";
 export { reportsService } from "./reportsService";
 export { systemService } from "./systemService";
 export { videosService } from "./videosService";
@@ -21,6 +22,7 @@ import { dashboardService } from "./dashboardService";
 import { faceScanService } from "./faceScanService";
 import { geospatialService } from "./geospatialService";
 import { incidentsService } from "./incidentsService";
+import { liveCameraService } from "./liveCameraService";
 import { reportsService } from "./reportsService";
 import { systemService } from "./systemService";
 import { videosService } from "./videosService";
@@ -59,6 +61,19 @@ export const sentinelApi = {
   scanFacesInVideo: faceScanService.analyze,
   resolveFaceScanAssetUrl: faceScanService.resolveAssetUrl,
 
+  discoverLiveCameras: liveCameraService.discoverDevices,
+  getLiveCameraStatus: liveCameraService.getStatus,
+  connectLiveCamera: liveCameraService.connect,
+  startLiveMonitoring: liveCameraService.startMonitoring,
+  stopLiveMonitoring: liveCameraService.stopMonitoring,
+  disconnectLiveCamera: liveCameraService.disconnect,
+  uploadLiveWatchlistPhotos: liveCameraService.uploadWatchlistPhotos,
+  updateLiveFaceSettings: liveCameraService.updateFaceSettings,
+  removeLiveWatchlistTarget: liveCameraService.removeWatchlistTarget,
+  clearLiveWatchlist: liveCameraService.clearWatchlist,
+  silenceLiveFaceAlarm: liveCameraService.silenceWatchlistAlarm,
+  buildLiveCameraWsUrl: liveCameraService.buildStreamWsUrl,
+
   listIncidents: incidentsService.list,
   getIncidentTimeline: incidentsService.getTimeline,
   getIncidentReviews: incidentsService.getReviews,
@@ -76,6 +91,8 @@ export const sentinelApi = {
 
   getAnalyticsOverview: analyticsService.getOverview,
   getCrowdAnalytics: analyticsService.getCrowd,
+  analyzeCrowdVideo: analyticsService.analyzeCrowdVideo,
+  resolveCrowdAssetUrl: analyticsService.resolveCrowdAssetUrl,
   getVehicleAnalytics: analyticsService.getVehicles,
   getIncidentAnalytics: analyticsService.getIncidents,
 

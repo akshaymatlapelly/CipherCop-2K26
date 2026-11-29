@@ -100,57 +100,71 @@ def seed_default_alert_rules(db: Session) -> None:
     """Ensure baseline configurable alert rules exist in the database."""
     from models import AlertRule
 
-    if db.query(AlertRule).count() > 0:
-        return
+    if db.query(AlertRule).count() == 0:
+        rules = [
+            AlertRule(
+                rule_code="RULE-CROWD-01",
+                rule_name="Sustained Crowd Threshold Exceeded",
+                rule_type="CROWD_THRESHOLD_EXCEEDED",
+                threshold=10.0,
+                persistence_duration=2.0,
+                cooldown_duration=20.0,
+                severity="HIGH",
+                enabled=True,
+                is_demo_data=False,
+            ),
+            AlertRule(
+                rule_code="RULE-ZONE-01",
+                rule_name="Restricted Zone Boundary Entry",
+                rule_type="RESTRICTED_ZONE_ENTRY",
+                threshold=1.0,
+                persistence_duration=0.0,
+                cooldown_duration=20.0,
+                severity="CRITICAL",
+                enabled=True,
+                is_demo_data=False,
+            ),
+            AlertRule(
+                rule_code="RULE-DENS-01",
+                rule_name="High Image-Space Crowd Density Cell",
+                rule_type="HIGH_CROWD_DENSITY",
+                threshold=0.75,
+                persistence_duration=2.0,
+                cooldown_duration=25.0,
+                severity="MEDIUM",
+                enabled=True,
+                is_demo_data=False,
+            ),
+            AlertRule(
+                rule_code="RULE-SYS-01",
+                rule_name="Video Processing Pipeline Error",
+                rule_type="SYSTEM_PROCESSING_ERROR",
+                threshold=1.0,
+                persistence_duration=0.0,
+                cooldown_duration=5.0,
+                severity="HIGH",
+                enabled=True,
+                is_demo_data=False,
+            ),
+        ]
+        db.add_all(rules)
+        db.commit()
 
-    rules = [
-        AlertRule(
-            rule_code="RULE-CROWD-01",
-            rule_name="Sustained Crowd Threshold Exceeded",
-            rule_type="CROWD_THRESHOLD_EXCEEDED",
-            threshold=10.0,
-            persistence_duration=2.0,
-            cooldown_duration=20.0,
-            severity="HIGH",
-            enabled=True,
-            is_demo_data=False,
-        ),
-        AlertRule(
-            rule_code="RULE-ZONE-01",
-            rule_name="Restricted Zone Boundary Entry",
-            rule_type="RESTRICTED_ZONE_ENTRY",
-            threshold=1.0,
-            persistence_duration=0.0,
-            cooldown_duration=20.0,
-            severity="CRITICAL",
-            enabled=True,
-            is_demo_data=False,
-        ),
-        AlertRule(
-            rule_code="RULE-DENS-01",
-            rule_name="High Image-Space Crowd Density Cell",
-            rule_type="HIGH_CROWD_DENSITY",
-            threshold=0.75,
-            persistence_duration=2.0,
-            cooldown_duration=25.0,
-            severity="MEDIUM",
-            enabled=True,
-            is_demo_data=False,
-        ),
-        AlertRule(
-            rule_code="RULE-SYS-01",
-            rule_name="Video Processing Pipeline Error",
-            rule_type="SYSTEM_PROCESSING_ERROR",
-            threshold=1.0,
-            persistence_duration=0.0,
-            cooldown_duration=5.0,
-            severity="HIGH",
-            enabled=True,
-            is_demo_data=False,
-        ),
-    ]
-    db.add_all(rules)
-    db.commit()
+    if db.query(AlertRule).filter(AlertRule.rule_type == "FACE_WATCHLIST_MATCH").first() is None:
+        db.add(
+            AlertRule(
+                rule_code="RULE-FACE-01",
+                rule_name="Live Watchlist Facial Match Alert",
+                rule_type="FACE_WATCHLIST_MATCH",
+                threshold=0.50,
+                persistence_duration=0.0,
+                cooldown_duration=20.0,
+                severity="CRITICAL",
+                enabled=True,
+                is_demo_data=False,
+            )
+        )
+        db.commit()
 
 
 def seed_demo_data(db: Session) -> None:

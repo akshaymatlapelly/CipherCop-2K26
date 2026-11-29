@@ -28,7 +28,7 @@ export const AlertAlarmModal: React.FC<AlertAlarmModalProps> = ({
 
     let cancelled = false;
     alarmAudio.start().then((ok) => {
-      if (!cancelled) setAudioBlocked(!ok);
+      if (!cancelled && !alarmAudio.isMuted()) setAudioBlocked(!ok);
     });
 
     const unlockOnGesture = () => {

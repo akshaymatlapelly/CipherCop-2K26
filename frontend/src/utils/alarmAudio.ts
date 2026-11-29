@@ -8,7 +8,10 @@ class HighFrequencyAlarmEngine {
   private ctx: AudioContext | null = null;
   private timerId: number | null = null;
   private isPlaying = false;
+  private muted = false;
+  private generation = 0;
   private step = 0;
+  private activeNodes: Set<OscillatorNode> = new Set();
 
   private ensureContext(): AudioContext | null {
     if (typeof window === "undefined") return null;
@@ -44,7 +47,19 @@ class HighFrequencyAlarmEngine {
     return this.isPlaying;
   }
 
+  public isMuted(): boolean {
+    return this.muted;
+  }
+
+  public setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (muted) {
+      this.stop();
+    }
+  }
+
   private playPulse(): void {
+    if (this.muted || !this.isPlaying) return;
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== "running") return;
 
@@ -73,6 +88,26 @@ class HighFrequencyAlarmEngine {
     osc2.connect(gain);
     gain.connect(ctx.destination);
 
+    this.activeNodes.add(osc1);
+    this.activeNodes.add(osc2);
+    osc1.onended = () => {
+      this.activeNodes.delete(osc1);
+      try {
+        osc1.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+    osc2.onended = () => {
+      this.activeNodes.delete(osc2);
+      try {
+        osc2.disconnect();
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+
     osc1.start(now);
     osc2.start(now);
     osc1.stop(now + 0.35);
@@ -80,10 +115,19 @@ class HighFrequencyAlarmEngine {
   }
 
   public async start(): Promise<boolean> {
+    if (this.muted) return false;
+    const myGen = this.generation;
     const unlocked = await this.unlock();
-    if (this.isPlaying) {
+    if (this.muted || myGen !== this.generation) {
+      return false;
+    }
+    if (this.isPlaying && this.timerId !== null) {
       if (unlocked) this.playPulse();
       return unlocked;
+    }
+    if (this.timerId !== null) {
+      window.clearInterval(this.timerId);
+      this.timerId = null;
     }
     this.isPlaying = true;
     this.step = 0;
@@ -91,9 +135,9 @@ class HighFrequencyAlarmEngine {
       this.playPulse();
     }
     this.timerId = window.setInterval(() => {
-      if (!this.isPlaying) return;
+      if (!this.isPlaying || this.muted || myGen !== this.generation) return;
       this.unlock().then((ok) => {
-        if (ok && this.isPlaying) {
+        if (ok && this.isPlaying && !this.muted && myGen === this.generation) {
           this.playPulse();
         }
       });
@@ -102,11 +146,21 @@ class HighFrequencyAlarmEngine {
   }
 
   public stop(): void {
+    this.generation += 1;
     this.isPlaying = false;
     if (this.timerId !== null) {
       window.clearInterval(this.timerId);
       this.timerId = null;
     }
+    for (const osc of Array.from(this.activeNodes)) {
+      try {
+        osc.stop();
+        osc.disconnect();
+      } catch {
+        // already stopped
+      }
+    }
+    this.activeNodes.clear();
   }
 }
 

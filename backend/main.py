@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
@@ -8,7 +9,9 @@ from api import api_router
 from app.config import settings
 from database.session import init_db
 from services.detection_service import yolo_detector
+from services.live_camera_service import live_camera_manager
 from services.processing_service import _executor, progress_manager
+from utils.auth import is_authorized_ws_operator
 from utils.logger import logger
 
 
@@ -35,6 +38,7 @@ async def lifespan(_: FastAPI):
     yield
     if warm_future is not None and not warm_future.done():
         warm_future.cancel()
+    live_camera_manager.shutdown()
     logger.info("Shutting down %s", settings.app_name)
 
 
@@ -110,3 +114,43 @@ async def video_job_progress_websocket(websocket: WebSocket, video_id: int):
     except WebSocketDisconnect:
         progress_manager.disconnect(websocket, video_id=video_id)
         logger.debug("WebSocket client disconnected from /ws/jobs/%s", video_id)
+
+
+@app.websocket("/ws/live-camera")
+async def live_camera_stream_websocket(websocket: WebSocket):
+    """Authenticated WebSocket streaming binary JPEG video frames + throttled telemetry."""
+    operator = websocket.query_params.get("operator", "")
+    token = websocket.query_params.get("token", "")
+    if not is_authorized_ws_operator(operator, token):
+        await websocket.close(code=1008, reason="Authorized operator session required.")
+        return
+
+    await websocket.accept()
+    last_seq = -1
+    last_status_push = 0.0
+    last_alert_seq = -1
+    try:
+        while True:
+            seq, jpg, status_payload = await asyncio.to_thread(
+                live_camera_manager.get_latest_frame_packet,
+                last_seq,
+                0.20,
+            )
+            now = asyncio.get_running_loop().time()
+            if jpg is not None and seq != last_seq:
+                last_seq = seq
+                await websocket.send_bytes(jpg)
+            curr_alert_seq = int(status_payload.get("face_alert_seq") or 0)
+            if (now - last_status_push >= 0.25) or (curr_alert_seq != last_alert_seq):
+                last_status_push = now
+                last_alert_seq = curr_alert_seq
+                await websocket.send_json(
+                    {
+                        "type": "live_status",
+                        "metadata": status_payload,
+                    }
+                )
+    except WebSocketDisconnect:
+        logger.debug("WebSocket client disconnected from /ws/live-camera")
+    except Exception:
+        logger.debug("Closed /ws/live-camera stream")

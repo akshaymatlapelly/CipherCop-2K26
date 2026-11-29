@@ -113,7 +113,15 @@ class ByteTrackService:
         self.tracker_config = tracker_config or settings.tracker_config
         self._tracker: Optional[Any] = None
 
-    def initialize_session(self) -> None:
+    def initialize_session(
+        self,
+        *,
+        track_high_thresh: float = 0.20,
+        track_low_thresh: float = 0.05,
+        new_track_thresh: float = 0.20,
+        track_buffer: int = 30,
+        match_thresh: float = 0.85,
+    ) -> None:
         """Load shared YOLO weights and instantiate an isolated BYTETracker instance."""
         try:
             from ultralytics.trackers.byte_tracker import BYTETracker  # type: ignore
@@ -122,11 +130,11 @@ class ByteTrackService:
             yolo_detector.load_model()
             args = IterableSimpleNamespace(
                 tracker_type="bytetrack",
-                track_high_thresh=0.20,
-                track_low_thresh=0.05,
-                new_track_thresh=0.20,
-                track_buffer=30,
-                match_thresh=0.85,
+                track_high_thresh=track_high_thresh,
+                track_low_thresh=track_low_thresh,
+                new_track_thresh=new_track_thresh,
+                track_buffer=track_buffer,
+                match_thresh=match_thresh,
                 fuse_score=False,
             )
             self._tracker = BYTETracker(args)
@@ -141,6 +149,9 @@ class ByteTrackService:
         *,
         conf_threshold: float = 0.35,
         imgsz: int = 640,
+        aerial_tiled_boost: bool = True,
+        strict_conf: bool = False,
+        classes: Optional[List[int]] = None,
     ) -> List[DetectionItem]:
         """Run YOLO11n adaptive detection + ByteTrack association preserving persistent IDs."""
         if self._tracker is None:
@@ -150,8 +161,21 @@ class ByteTrackService:
             frame,
             conf_threshold=conf_threshold,
             imgsz=imgsz,
-            aerial_tiled_boost=True,
+            aerial_tiled_boost=aerial_tiled_boost,
+            strict_conf=strict_conf,
+            classes=classes,
         )
+        return self.track_detections(frame, raw_dets)
+
+    def track_detections(
+        self,
+        frame: np.ndarray,
+        raw_dets: List[DetectionItem],
+    ) -> List[DetectionItem]:
+        """Run ByteTrack association on caller-provided detections."""
+        if self._tracker is None:
+            self.initialize_session()
+
         if not raw_dets:
             return []
 

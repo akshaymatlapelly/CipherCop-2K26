@@ -1,9 +1,27 @@
+import time
+import uuid
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+import cv2
 import numpy as np
+from fastapi import HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy.orm import Session
 
 from app.config import settings
-from services.detection_service import DetectionItem
+from services.audit_service import record_audit_log
+from services.detection_service import DetectionItem, ModelLoadError, yolo_detector
+from services.tracking_service import ByteTrackService
+from services.video_service import resolve_original_video_path
+from utils.file_utils import (
+    ALLOWED_VIDEO_EXTENSIONS,
+    resolve_safe_path,
+    validate_video_content_type,
+    validate_video_extension,
+)
+from utils.logger import logger
 
 
 @dataclass
@@ -161,3 +179,576 @@ class CrowdAnalyzer:
             "mean_occupancy_matrix": np.round(avg_grid, 3).tolist(),
             "normalized_heatmap_matrix": np.round(norm_avg, 3).tolist(),
         }
+
+
+class CrowdVideoAnalysisService:
+    """Exact YOLO 11 Nano + ByteTrack crowd video counting & verification service."""
+
+    @staticmethod
+    def _artifact_url(scan_id: str, filename: str) -> str:
+        return f"/api/analytics/crowd/artifacts/{scan_id}/{filename}"
+
+    @staticmethod
+    def _draw_crowd_frame(
+        frame: np.ndarray,
+        detections: List[DetectionItem],
+        *,
+        frame_number: int,
+        timestamp_sec: float,
+        unique_people_so_far: int,
+        unique_vehicles_so_far: int,
+    ) -> np.ndarray:
+        canvas = frame.copy()
+        h, w = canvas.shape[:2]
+        person_in_frame = 0
+        vehicle_in_frame = 0
+
+        for det in detections:
+            x1, y1, x2, y2 = [int(round(v)) for v in det.bbox]
+            x1, y1 = max(0, x1), max(0, y1)
+            x2, y2 = min(w - 1, x2), min(h - 1, y2)
+            bw, bh = x2 - x1, y2 - y1
+            is_person = det.object_class == "person"
+            if is_person:
+                person_in_frame += 1
+                color = (40, 215, 65)  # High-contrast emerald green BGR
+            else:
+                vehicle_in_frame += 1
+                color = (235, 135, 30)  # High-contrast orange/blue BGR
+
+            # Use crisp 1px small boxes for tiny crowd individuals; 2px for larger objects/vehicles
+            is_small = bw < 44 and bh < 44
+            cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 1 if (is_person and is_small) else 2)
+
+            if is_person and is_small:
+                # Subtle micro ID tick so dense crowds remain crisp & readable
+                if det.tracking_id is not None:
+                    cv2.putText(
+                        canvas,
+                        f"#{det.tracking_id}",
+                        (x1 + 1, max(38, y1 - 2)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.32,
+                        color,
+                        1,
+                        cv2.LINE_AA,
+                    )
+            else:
+                cls_label = "Person" if is_person else det.object_class.capitalize()
+                tag = (
+                    f"{cls_label} #{det.tracking_id} {int(round(det.confidence * 100))}%"
+                    if det.tracking_id is not None
+                    else f"{cls_label} {int(round(det.confidence * 100))}%"
+                )
+                (tw, th), _ = cv2.getTextSize(tag, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
+                ty1 = max(30, y1 - th - 5) if y1 >= th + 34 else min(h - th - 7, y1)
+                cv2.rectangle(canvas, (x1, ty1), (min(w - 1, x1 + tw + 6), ty1 + th + 5), color, -1)
+                cv2.putText(
+                    canvas,
+                    tag,
+                    (x1 + 3, ty1 + th + 1),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.42,
+                    (255, 255, 255),
+                    1,
+                    cv2.LINE_AA,
+                )
+
+        cv2.rectangle(canvas, (0, 0), (w, 28), (16, 36, 58), -1)
+        hud = (
+            f"CENTRIX CROWD | {timestamp_sec:.1f}s | People: {person_in_frame} "
+            f"(Unique: {unique_people_so_far}) | Vehicles: {vehicle_in_frame} (Unique: {unique_vehicles_so_far})"
+        )
+        cv2.putText(
+            canvas,
+            hud[:100],
+            (10, 19),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.46,
+            (255, 255, 255),
+            1,
+            cv2.LINE_AA,
+        )
+        return canvas
+
+    async def analyze_video(
+        self,
+        db: Session,
+        *,
+        video: Optional[UploadFile] = None,
+        video_id: Optional[int] = None,
+        confidence_threshold: float = 0.40,
+        crowd_threshold: int = 10,
+        aerial_boost: bool = False,
+        actor: str = "Duty Operator",
+    ) -> Dict[str, Any]:
+        t0 = time.perf_counter()
+        settings.ensure_directories()
+
+        scan_id = f"CROWD-{uuid.uuid4().hex[:8].upper()}"
+        scan_dir = resolve_safe_path(settings.crowd_scans_path, scan_id)
+        scan_dir.mkdir(parents=True, exist_ok=True)
+
+        source_video_name: str
+        source_video_url: str
+        if video is not None and video.filename:
+            v_name = video.filename
+            if not validate_video_extension(v_name):
+                allowed = ", ".join(sorted(ALLOWED_VIDEO_EXTENSIONS))
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported video format. Allowed extensions: {allowed}",
+                )
+            if not validate_video_content_type(video.content_type):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Unsupported video content type '{video.content_type}'.",
+                )
+            ext = Path(v_name).suffix.lower() or ".mp4"
+            local_name = f"source_video{ext}"
+            video_path = scan_dir / local_name
+            total_bytes = 0
+            with video_path.open("wb") as out_f:
+                while chunk := await video.read(1024 * 1024):
+                    total_bytes += len(chunk)
+                    if total_bytes > settings.max_upload_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=f"Video exceeds limit of {settings.max_upload_mb} MB.",
+                        )
+                    out_f.write(chunk)
+            if total_bytes == 0:
+                raise HTTPException(status_code=400, detail="Uploaded video file is empty.")
+            source_video_name = v_name
+            source_video_url = self._artifact_url(scan_id, local_name)
+        elif video_id is not None:
+            video_path = resolve_original_video_path(db, video_id)
+            source_video_name = video_path.name
+            source_video_url = f"/api/videos/{video_id}/original"
+        else:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Upload a video file or select an existing video_id to analyze.",
+            )
+
+        payload = await run_in_threadpool(
+            self._run_exact_crowd_count,
+            video_path=video_path,
+            scan_id=scan_id,
+            scan_dir=scan_dir,
+            confidence_threshold=confidence_threshold,
+            crowd_threshold=crowd_threshold,
+            aerial_boost=aerial_boost,
+        )
+
+        elapsed_sec = round(time.perf_counter() - t0, 2)
+        record_audit_log(
+            db,
+            actor=actor,
+            action="CROWD_VIDEO_ANALYZED",
+            resource_type="crowd_scan",
+            resource_id=scan_id,
+            details=(
+                f"Analyzed '{source_video_name}': {payload['exact_unique_people']} unique people tracked, "
+                f"peak {payload['peak_people_in_frame']} in frame ({payload['frames_analyzed']} frames scanned)."
+            ),
+        )
+        logger.info(
+            "Crowd analysis %s finished in %.2fs: unique=%d peak=%d frames=%d",
+            scan_id,
+            elapsed_sec,
+            payload["exact_unique_people"],
+            payload["peak_people_in_frame"],
+            payload["frames_analyzed"],
+        )
+
+        return {
+            **payload,
+            "scan_id": scan_id,
+            "status": "completed",
+            "source_video_name": source_video_name,
+            "source_video_url": source_video_url,
+            "processing_time_sec": elapsed_sec,
+            "confidence_threshold": round(float(confidence_threshold), 3),
+            "crowd_threshold": int(crowd_threshold),
+            "aerial_boost": bool(aerial_boost),
+            "counting_method": "YOLO 11 Nano (COCO class: person) + ByteTrack continuous multi-frame ID tracking",
+        }
+
+    def _run_exact_crowd_count(
+        self,
+        *,
+        video_path: Path,
+        scan_id: str,
+        scan_dir: Path,
+        confidence_threshold: float,
+        crowd_threshold: int,
+        aerial_boost: bool,
+    ) -> Dict[str, Any]:
+        cap = cv2.VideoCapture(str(video_path))
+        if not cap.isOpened():
+            raise HTTPException(status_code=422, detail="Unable to open video stream with OpenCV.")
+
+        writer: Optional[cv2.VideoWriter] = None
+        tracker: Optional[ByteTrackService] = None
+
+        try:
+            fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
+            if fps <= 0 or np.isnan(fps):
+                fps = 25.0
+            total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+            orig_w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 640)
+            orig_h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480)
+
+            # Cap working width at 960 (keeping even dims) for fast crisp CPU inference & VideoWriter
+            if orig_w > 960:
+                scale = 960.0 / float(orig_w)
+                proc_w = 960
+                proc_h = max(2, int(round(orig_h * scale)) // 2 * 2)
+            else:
+                proc_w = max(2, orig_w // 2 * 2)
+                proc_h = max(2, orig_h // 2 * 2)
+
+            # Read Frame 0 first to auto-detect whether scene needs multi-orientation aerial zoom tiles
+            ok0, raw0 = cap.read()
+            if not ok0 or raw0 is None or raw0.size == 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Uploaded video contained no readable frames for crowd analysis.",
+                )
+
+            frame0 = (
+                cv2.resize(raw0, (proc_w, proc_h), interpolation=cv2.INTER_AREA)
+                if (raw0.shape[1] != proc_w or raw0.shape[0] != proc_h)
+                else raw0
+            )
+            first_raw_dets, aerial_engaged = yolo_detector.detect_crowd_and_vehicles_frame(
+                frame0,
+                conf_threshold=confidence_threshold,
+                force_aerial_tiling=aerial_boost,
+                auto_aerial_tiling=True,
+            )
+
+            if aerial_engaged:
+                # Multi-orientation 3x5 zoomed tile scan: sample up to 16 evenly spaced frames for fast crisp coverage
+                sample_step = max(1, total_frames // 16) if total_frames > 0 else max(1, int(round(fps)))
+                max_analyzed = 18
+                track_low = 0.05
+                track_high = 0.14
+                new_track = 0.14
+                match_thresh = 0.92
+                track_buf = 12
+            else:
+                dense_step = max(1, int(round(fps / 6.0)))
+                cap_step = max(1, total_frames // 100) if total_frames > 0 else dense_step
+                sample_step = max(dense_step, cap_step)
+                max_analyzed = 100
+                track_low = 0.10
+                track_high = max(0.20, float(confidence_threshold) * 0.7)
+                new_track = max(0.22, float(confidence_threshold) * 0.8)
+                match_thresh = 0.85
+                track_buf = 30
+
+            out_fps = max(1.0, round(fps / sample_step, 2))
+            effective_analysis_fps = round(fps / sample_step, 2)
+
+            annotated_name = f"crowd_annotated_{scan_id}.webm"
+            annotated_abs = scan_dir / annotated_name
+            writer = cv2.VideoWriter(
+                str(annotated_abs), cv2.VideoWriter_fourcc(*"VP80"), out_fps, (proc_w, proc_h)
+            )
+            if not writer.isOpened():
+                writer.release()
+                annotated_name = f"crowd_annotated_{scan_id}.mp4"
+                annotated_abs = scan_dir / annotated_name
+                writer = cv2.VideoWriter(
+                    str(annotated_abs), cv2.VideoWriter_fourcc(*"mp4v"), out_fps, (proc_w, proc_h)
+                )
+
+            tracker = ByteTrackService()
+            tracker.initialize_session(
+                track_high_thresh=track_high,
+                track_low_thresh=track_low,
+                new_track_thresh=new_track,
+                track_buffer=track_buf,
+                match_thresh=match_thresh,
+            )
+            crowd_analyzer = CrowdAnalyzer(crowd_threshold=crowd_threshold)
+
+            track_records: Dict[int, Dict[str, Any]] = {}
+            frame_records: List[Dict[str, Any]] = []
+
+            best_peak_frame: Optional[np.ndarray] = None
+            best_peak_dets: List[DetectionItem] = []
+            best_peak_num = 0
+            best_peak_ts = 0.0
+            best_peak_count = -1
+            best_peak_conf_sum = -1.0
+
+            frame_idx = 0
+            analyzed_count = 0
+            fallback_tid_counter = 100000
+
+            while analyzed_count < max_analyzed:
+                if frame_idx == 0:
+                    frame = frame0
+                    ts_sec = 0.0
+                    raw_dets = first_raw_dets
+                else:
+                    ok, raw_frame = cap.read()
+                    if not ok or raw_frame is None or raw_frame.size == 0:
+                        break
+                    if frame_idx % sample_step != 0:
+                        frame_idx += 1
+                        continue
+                    frame = (
+                        cv2.resize(raw_frame, (proc_w, proc_h), interpolation=cv2.INTER_AREA)
+                        if (raw_frame.shape[1] != proc_w or raw_frame.shape[0] != proc_h)
+                        else raw_frame
+                    )
+                    ts_sec = round(frame_idx / fps, 2)
+                    raw_dets, _ = yolo_detector.detect_crowd_and_vehicles_frame(
+                        frame,
+                        conf_threshold=confidence_threshold,
+                        force_aerial_tiling=aerial_engaged,
+                        auto_aerial_tiling=aerial_engaged,
+                    )
+
+                dets = tracker.track_detections(frame, raw_dets)
+                if raw_dets and len(dets) < len(raw_dets) // 2 and len(dets) == 0:
+                    dets = raw_dets
+
+                person_dets = [d for d in dets if d.object_class == "person"]
+                vehicle_dets = [d for d in dets if d.object_class != "person"]
+
+                frame_person_tids: List[int] = []
+                frame_vehicle_tids: List[int] = []
+                for d in dets:
+                    tid = d.tracking_id
+                    if tid is None:
+                        fallback_tid_counter += 1
+                        tid = fallback_tid_counter
+                        d.tracking_id = tid
+                    if d.object_class == "person":
+                        frame_person_tids.append(tid)
+                    else:
+                        frame_vehicle_tids.append(tid)
+
+                    rec = track_records.get(tid)
+                    if rec is None:
+                        rec = {
+                            "tracking_id": tid,
+                            "object_class": d.object_class,
+                            "first_seen_sec": ts_sec,
+                            "last_seen_sec": ts_sec,
+                            "frames_seen": 0,
+                            "conf_sum": 0.0,
+                            "max_confidence": 0.0,
+                            "best_crop": None,
+                        }
+                        track_records[tid] = rec
+                    rec["last_seen_sec"] = ts_sec
+                    rec["frames_seen"] += 1
+                    rec["conf_sum"] += float(d.confidence)
+                    if float(d.confidence) >= rec["max_confidence"]:
+                        rec["max_confidence"] = float(d.confidence)
+                        bx1, by1, bx2, by2 = [int(round(v)) for v in d.bbox]
+                        bx1 = max(0, bx1 - 6)
+                        by1 = max(0, by1 - 6)
+                        bx2 = min(proc_w, bx2 + 6)
+                        by2 = min(proc_h, by2 + 6)
+                        if bx2 > bx1 + 4 and by2 > by1 + 4:
+                            rec["best_crop"] = frame[by1:by2, bx1:bx2].copy()
+
+                analyzed_count += 1
+                crowd_analyzer.evaluate_frame(
+                    person_dets,
+                    frame_width=proc_w,
+                    frame_height=proc_h,
+                    timestamp_sec=ts_sec,
+                )
+
+                frame_records.append(
+                    {
+                        "frame": frame_idx,
+                        "timestamp_sec": ts_sec,
+                        "person_tids": frame_person_tids,
+                        "vehicle_tids": frame_vehicle_tids,
+                        "vehicle_count": len(vehicle_dets),
+                    }
+                )
+
+                conf_sum = sum(d.confidence for d in person_dets)
+                if len(person_dets) > best_peak_count or (
+                    len(person_dets) == best_peak_count and conf_sum > best_peak_conf_sum
+                ):
+                    best_peak_count = len(person_dets)
+                    best_peak_conf_sum = conf_sum
+                    best_peak_frame = frame.copy()
+                    best_peak_dets = list(dets)
+                    best_peak_num = frame_idx
+                    best_peak_ts = ts_sec
+
+                if writer is not None and writer.isOpened():
+                    unique_p_now = sum(1 for r in track_records.values() if r["object_class"] == "person")
+                    unique_v_now = len(track_records) - unique_p_now
+                    annotated_frame = self._draw_crowd_frame(
+                        frame,
+                        dets,
+                        frame_number=frame_idx,
+                        timestamp_sec=ts_sec,
+                        unique_people_so_far=unique_p_now,
+                        unique_vehicles_so_far=unique_v_now,
+                    )
+                    writer.write(annotated_frame)
+
+                frame_idx += 1
+
+            if analyzed_count == 0:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Uploaded video contained no readable frames for crowd analysis.",
+                )
+
+            # In sparse aerial mode (1 frame per ~1s) every confirmed frame detection is valid;
+            # in high-FPS normal mode filter ultra-weak 1-frame flickers.
+            min_single_conf = 0.15 if aerial_engaged else max(0.45, float(confidence_threshold))
+            confirmed_ids = {
+                tid
+                for tid, rec in track_records.items()
+                if aerial_engaged
+                or analyzed_count < 4
+                or rec["frames_seen"] >= 2
+                or rec["max_confidence"] >= min_single_conf
+            }
+            if not confirmed_ids and track_records:
+                confirmed_ids = set(track_records.keys())
+
+            confirmed_person_ids = {
+                tid for tid in confirmed_ids if track_records[tid]["object_class"] == "person"
+            }
+            confirmed_vehicle_ids = {
+                tid for tid in confirmed_ids if track_records[tid]["object_class"] != "person"
+            }
+            vehicles_by_class: Dict[str, int] = {}
+            for tid in confirmed_vehicle_ids:
+                cls_n = track_records[tid]["object_class"]
+                vehicles_by_class[cls_n] = vehicles_by_class.get(cls_n, 0) + 1
+
+            timeline: List[Dict[str, Any]] = []
+            for fr in frame_records:
+                p_cnt = sum(1 for tid in fr["person_tids"] if tid in confirmed_person_ids)
+                v_cnt = sum(1 for tid in fr["vehicle_tids"] if tid in confirmed_vehicle_ids)
+                timeline.append(
+                    {
+                        "frame": fr["frame"],
+                        "timestamp_sec": fr["timestamp_sec"],
+                        "person_count": p_cnt,
+                        "vehicle_count": v_cnt,
+                        "exceeded": p_cnt if p_cnt >= crowd_threshold else 0,
+                    }
+                )
+
+            counts = [pt["person_count"] for pt in timeline]
+            veh_counts = [pt["vehicle_count"] for pt in timeline]
+            peak_people = max(counts, default=0)
+            min_people = min(counts, default=0)
+            avg_people = round(sum(counts) / len(counts), 2) if counts else 0.0
+            peak_vehicles = max(veh_counts, default=0)
+            total_det = sum(counts)
+            exceeded_frames = [pt for pt in timeline if pt["person_count"] >= crowd_threshold]
+
+            # Save peak frame snapshot with crisp person & vehicle boxes
+            peak_frame_url: Optional[str] = None
+            if best_peak_frame is not None:
+                filtered_peak_dets = [d for d in best_peak_dets if d.tracking_id in confirmed_ids]
+                peak_canvas = self._draw_crowd_frame(
+                    best_peak_frame,
+                    filtered_peak_dets,
+                    frame_number=best_peak_num,
+                    timestamp_sec=best_peak_ts,
+                    unique_people_so_far=len(confirmed_person_ids),
+                    unique_vehicles_so_far=len(confirmed_vehicle_ids),
+                )
+                peak_name = f"peak_frame_{scan_id}.jpg"
+                cv2.imwrite(str(scan_dir / peak_name), peak_canvas)
+                peak_frame_url = self._artifact_url(scan_id, peak_name)
+
+            # Build verified roster of tracked people & vehicles (highest frames/confidence first)
+            sorted_people = sorted(
+                (track_records[tid] for tid in confirmed_person_ids),
+                key=lambda r: (-r["frames_seen"], -r["max_confidence"], r["tracking_id"]),
+            )
+            sorted_vehicles = sorted(
+                (track_records[tid] for tid in confirmed_vehicle_ids),
+                key=lambda r: (-r["frames_seen"], -r["max_confidence"], r["tracking_id"]),
+            )
+            people_roster: List[Dict[str, Any]] = []
+            for idx, rec in enumerate((sorted_vehicles + sorted_people)[:90], start=1):
+                crop_url: Optional[str] = None
+                if rec["best_crop"] is not None:
+                    crop_name = f"obj_{rec['tracking_id']}.jpg"
+                    cv2.imwrite(str(scan_dir / crop_name), rec["best_crop"])
+                    crop_url = self._artifact_url(scan_id, crop_name)
+                people_roster.append(
+                    {
+                        "person_number": idx,
+                        "object_class": rec["object_class"],
+                        "tracking_id": rec["tracking_id"],
+                        "first_seen_sec": rec["first_seen_sec"],
+                        "last_seen_sec": rec["last_seen_sec"],
+                        "frames_seen": rec["frames_seen"],
+                        "max_confidence": round(rec["max_confidence"], 3),
+                        "avg_confidence": round(rec["conf_sum"] / max(1, rec["frames_seen"]), 3),
+                        "crop_url": crop_url,
+                    }
+                )
+
+            if writer is not None:
+                writer.release()
+                writer = None
+
+            actual_total_frames = total_frames if total_frames > 0 else frame_idx
+            duration_sec = round(actual_total_frames / fps, 2) if fps > 0 else 0.0
+            annotated_video_url = (
+                self._artifact_url(scan_id, annotated_name)
+                if (scan_dir / annotated_name).exists() and (scan_dir / annotated_name).stat().st_size > 0
+                else None
+            )
+
+            return {
+                "exact_unique_people": len(confirmed_person_ids),
+                "peak_people_in_frame": peak_people,
+                "min_people_in_frame": min_people,
+                "avg_people_per_frame": avg_people,
+                "exact_unique_vehicles": len(confirmed_vehicle_ids),
+                "peak_vehicles_in_frame": peak_vehicles,
+                "vehicles_by_class": vehicles_by_class,
+                "aerial_mode_used": aerial_engaged,
+                "total_person_detections": total_det,
+                "peak_frame_number": best_peak_num,
+                "peak_timestamp_sec": best_peak_ts,
+                "peak_frame_url": peak_frame_url,
+                "annotated_video_url": annotated_video_url,
+                "resolution": f"{proc_w}x{proc_h}",
+                "video_duration_sec": duration_sec,
+                "total_frames_in_video": actual_total_frames,
+                "frames_analyzed": analyzed_count,
+                "effective_analysis_fps": effective_analysis_fps,
+                "threshold_exceeded_frames": len(exceeded_frames),
+                "max_threshold_excess": max((pt["person_count"] - crowd_threshold for pt in exceeded_frames), default=0),
+                "timeline": timeline,
+                "people_roster": people_roster,
+                "heatmap": crowd_analyzer.build_heatmap_summary(),
+            }
+        except ModelLoadError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        finally:
+            cap.release()
+            if writer is not None:
+                writer.release()
+            if tracker is not None:
+                tracker.release()
+
+
+crowd_video_service = CrowdVideoAnalysisService()

@@ -17,7 +17,11 @@ class Settings(BaseSettings):
 
     host: str = "127.0.0.1"
     port: int = 8000
-    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origins: str = (
+        "http://localhost:5173,http://127.0.0.1:5173,"
+        "http://localhost:5174,http://127.0.0.1:5174,"
+        "http://localhost:4173,http://127.0.0.1:4173"
+    )
 
     database_url: str = f"sqlite:///{(BACKEND_ROOT / 'database' / 'centrix_sentinel.db').as_posix()}"
 
@@ -89,6 +93,10 @@ class Settings(BaseSettings):
     def face_scans_path(self) -> Path:
         return self.evidence_path / "face_scans"
 
+    @property
+    def crowd_scans_path(self) -> Path:
+        return self.evidence_path / "crowd_scans"
+
     def ensure_directories(self) -> None:
         """Create required runtime storage directories if missing."""
         for path in (
@@ -97,6 +105,7 @@ class Settings(BaseSettings):
             self.processed_path,
             self.evidence_path,
             self.face_scans_path,
+            self.crowd_scans_path,
             self.exports_path,
         ):
             path.mkdir(parents=True, exist_ok=True)

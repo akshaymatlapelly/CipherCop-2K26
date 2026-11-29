@@ -180,6 +180,7 @@ class AlertRuleCreate(BaseModel):
         "CROWD_THRESHOLD_EXCEEDED",
         "RESTRICTED_ZONE_ENTRY",
         "HIGH_CROWD_DENSITY",
+        "FACE_WATCHLIST_MATCH",
         "SYSTEM_PROCESSING_ERROR",
     ]
     threshold: float = Field(default=1.0, ge=0.0)
@@ -223,6 +224,7 @@ class IncidentCreate(BaseModel):
         "CROWD_THRESHOLD_EXCEEDED",
         "RESTRICTED_ZONE_ENTRY",
         "HIGH_CROWD_DENSITY",
+        "FACE_WATCHLIST_MATCH",
         "SYSTEM_PROCESSING_ERROR",
     ]
     priority: Literal["critical", "high", "medium", "low", "informational"] = "medium"

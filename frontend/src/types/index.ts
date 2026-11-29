@@ -494,3 +494,165 @@ export interface FaceScanResult {
   matches: FaceScanMatch[];
   all_scanned_faces: FaceScanFaceSample[];
 }
+
+export interface CameraDeviceInfo {
+  index: number;
+  name: string;
+  is_droidcam: boolean;
+  backend: string;
+  enabled: boolean;
+}
+
+export interface CameraDevicesResponse {
+  devices: CameraDeviceInfo[];
+  recommended_index: number | null;
+  droidcam_detected: boolean;
+}
+
+export interface LiveDetectionBox {
+  object_class: string;
+  confidence: number;
+  tracking_id: number | null;
+  bbox: [number, number, number, number];
+}
+
+export interface LiveIncidentSummary {
+  id: number;
+  incident_code: string;
+  title: string;
+  priority: string;
+  status: string;
+  detected_at: string;
+}
+
+export interface LiveWatchlistTarget {
+  target_id: string;
+  label: string;
+  preview_url: string;
+  det_confidence: number;
+  added_at: string;
+  match_count: number;
+  last_matched_at: string | null;
+  last_similarity: number;
+}
+
+export interface LiveFaceDetectionBox {
+  bbox: [number, number, number, number];
+  face_confidence: number;
+  matched: boolean;
+  target_id: string | null;
+  target_label: string | null;
+  preview_url: string | null;
+  similarity: number;
+}
+
+export interface LiveActiveFaceMatch {
+  target_id: string;
+  label: string;
+  preview_url: string | null;
+  similarity: number;
+  face_confidence: number;
+  bbox: [number, number, number, number];
+  matched_at: string;
+}
+
+export interface LiveFaceAlert {
+  target_id: string;
+  label: string;
+  preview_url: string | null;
+  similarity: number;
+  matched_at: string;
+  incident_code: string | null;
+  matched_count: number;
+}
+
+export interface LiveCameraStatus {
+  connection_status: "disconnected" | "connecting" | "connected" | "error" | string;
+  processing_status: "idle" | "monitoring" | "error" | string;
+  source_type?: "ip_stream" | "webcam" | string;
+  device_index: number | null;
+  device_name: string | null;
+  backend: string | null;
+  linked_camera_id: number | null;
+  linked_camera_code: string | null;
+  width: number;
+  height: number;
+  resolution: string;
+  capture_fps: number;
+  processing_fps: number;
+  frames_captured: number;
+  frames_processed: number;
+  person_count: number;
+  vehicle_count: number;
+  detections_by_class: Record<string, number>;
+  active_tracking_ids: number[];
+  detections: LiveDetectionBox[];
+  recent_incidents: LiveIncidentSummary[];
+  last_error: string | null;
+  connected_at: string | null;
+  last_frame_at: string | null;
+  frame_seq: number;
+  face_detection_enabled?: boolean;
+  face_similarity_threshold?: number;
+  watchlist_count?: number;
+  watchlist_targets?: LiveWatchlistTarget[];
+  face_detections?: LiveFaceDetectionBox[];
+  active_face_matches?: LiveActiveFaceMatch[];
+  last_face_alert?: LiveFaceAlert | null;
+  face_alert_seq?: number;
+}
+
+export interface CrowdVideoTimelinePoint {
+  frame: number;
+  timestamp_sec: number;
+  person_count: number;
+  vehicle_count?: number;
+  exceeded: number;
+}
+
+export interface CrowdTrackedPerson {
+  person_number: number;
+  object_class?: string;
+  tracking_id: number;
+  first_seen_sec: number;
+  last_seen_sec: number;
+  frames_seen: number;
+  max_confidence: number;
+  avg_confidence: number;
+  crop_url: string | null;
+}
+
+export interface CrowdVideoAnalysisResult {
+  scan_id: string;
+  status: string;
+  source_video_name: string;
+  source_video_url: string;
+  annotated_video_url: string | null;
+  peak_frame_url: string | null;
+  resolution: string;
+  video_duration_sec: number;
+  total_frames_in_video: number;
+  frames_analyzed: number;
+  effective_analysis_fps: number;
+  processing_time_sec: number;
+  confidence_threshold: number;
+  crowd_threshold: number;
+  aerial_boost: boolean;
+  aerial_mode_used?: boolean;
+  counting_method: string;
+  exact_unique_people: number;
+  peak_people_in_frame: number;
+  min_people_in_frame: number;
+  avg_people_per_frame: number;
+  exact_unique_vehicles?: number;
+  peak_vehicles_in_frame?: number;
+  vehicles_by_class?: Record<string, number>;
+  total_person_detections: number;
+  peak_frame_number: number;
+  peak_timestamp_sec: number;
+  threshold_exceeded_frames: number;
+  max_threshold_excess: number;
+  timeline: CrowdVideoTimelinePoint[];
+  people_roster: CrowdTrackedPerson[];
+  heatmap: HeatmapData;
+}

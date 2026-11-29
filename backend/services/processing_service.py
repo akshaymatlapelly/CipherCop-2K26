@@ -155,6 +155,8 @@ def _draw_annotations(
     *,
     frame_number: int,
     person_count: int,
+    vehicle_count: Optional[int] = None,
+    header_label: str = "CENTRIX SENTINEL",
 ) -> np.ndarray:
     canvas = frame.copy()
     for label, pts in zone_polygons:
@@ -183,12 +185,16 @@ def _draw_annotations(
         cv2.putText(canvas, tag, (x1, max(16, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.48, color, 1, cv2.LINE_AA)
 
     cv2.rectangle(canvas, (0, 0), (canvas.shape[1], 28), (16, 36, 58), -1)
+    hud = f"{header_label} | Frame {frame_number} | Persons: {person_count}"
+    if vehicle_count is not None:
+        hud += f" | Vehicles: {vehicle_count}"
+    hud += f" | Detections: {len(detections)}"
     cv2.putText(
         canvas,
-        f"CENTRIX SENTINEL | Frame {frame_number} | Persons: {person_count} | Detections: {len(detections)}",
+        hud,
         (10, 19),
         cv2.FONT_HERSHEY_SIMPLEX,
-        0.52,
+        0.50,
         (255, 255, 255),
         1,
         cv2.LINE_AA,

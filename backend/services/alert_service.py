@@ -87,7 +87,26 @@ class AlertEngine:
             # Keep first matching enabled rule per type
             if rule.rule_type not in self.rules:
                 self.rules[rule.rule_type] = rule
-        self._dedup_cache: Dict[Tuple[str, Optional[int], Optional[int]], float] = {}
+        if (
+            "FACE_WATCHLIST_MATCH" not in self.rules
+            and db.query(AlertRule).filter(AlertRule.rule_type == "FACE_WATCHLIST_MATCH").first() is None
+        ):
+            face_rule = AlertRule(
+                rule_code="RULE-FACE-01",
+                rule_name="Live Watchlist Facial Match Alert",
+                rule_type="FACE_WATCHLIST_MATCH",
+                threshold=0.50,
+                persistence_duration=0.0,
+                cooldown_duration=20.0,
+                severity="CRITICAL",
+                enabled=True,
+                is_demo_data=False,
+            )
+            db.add(face_rule)
+            db.commit()
+            db.refresh(face_rule)
+            self.rules["FACE_WATCHLIST_MATCH"] = face_rule
+        self._dedup_cache: Dict[Tuple[str, Optional[int], Optional[int], Optional[str]], float] = {}
 
     def get_rule(self, rule_type: str) -> Optional[AlertRule]:
         return self.rules.get(rule_type)
@@ -113,13 +132,14 @@ class AlertEngine:
         detections: Optional[List[DetectionItem]] = None,
         zone_polygons: Optional[List[Tuple[str, List[Tuple[int, int]]]]] = None,
         error_detail: Optional[str] = None,
+        dedup_key_extra: Optional[str] = None,
     ) -> Optional[Incident]:
         rule = self.rules.get(rule_type)
         if rule is None:
             return None
 
-        # Duplicate suppression check by (rule_type, zone_id, tracking_id)
-        dedup_key = (rule_type, zone_id, tracking_id)
+        # Duplicate suppression check by (rule_type, zone_id, tracking_id, dedup_key_extra)
+        dedup_key = (rule_type, zone_id, tracking_id, dedup_key_extra)
         ts_val = frame_timestamp_sec or 0.0
         last_ts = self._dedup_cache.get(dedup_key)
         if last_ts is not None and (ts_val - last_ts) < rule.cooldown_duration:

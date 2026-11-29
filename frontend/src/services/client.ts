@@ -24,7 +24,23 @@ export function resolveWebSocketBaseUrl(): string {
   return `${proto}//${window.location.host}`;
 }
 
-let activeOperatorName = "Duty Officer R. Nair";
+let activeOperatorName = "";
+
+function resolveOperatorHeader(): string {
+  if (activeOperatorName && activeOperatorName !== "Unauthenticated") {
+    return activeOperatorName;
+  }
+  try {
+    const raw = localStorage.getItem("centrix_sentinel_operator_session");
+    if (raw) {
+      const parsed = JSON.parse(raw) as { name?: string };
+      if (parsed?.name) return parsed.name;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return activeOperatorName || "Duty Officer R. Nair";
+}
 
 export function setApiOperatorContext(operatorName: string): void {
   activeOperatorName = operatorName || "Duty Officer R. Nair";
@@ -37,7 +53,7 @@ export const apiClient = axios.create({
 
 apiClient.interceptors.request.use((config) => {
   config.headers = config.headers || {};
-  config.headers["X-Operator-Id"] = activeOperatorName;
+  config.headers["X-Operator-Id"] = resolveOperatorHeader();
   return config;
 });
 
